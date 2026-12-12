@@ -51,44 +51,6 @@ adf_return <- suppressWarnings(adf.test(nifty_df$LogReturn[-1]))
 cat(sprintf("ADF p-value (Close Price): %.4f (Non-Stationary)\n", adf_price$p.value))
 cat(sprintf("ADF p-value (Log Returns): %.4f (Stationary)\n", adf_return$p.value))
 
-cond_vol_series <- c(NA, as.numeric(sigma(prod_garch)) * sqrt(252) * 100)
-nifty_df$CondVol_Annual <- cond_vol_series
-
-test_start_date <- test_df$Date[1]
-test_end_date   <- tail(test_df$Date, 1)
-
-p1 <- ggplot(nifty_df, aes(x = Date, y = Close)) +
-  annotate("rect", xmin = test_start_date, xmax = test_end_date, ymin = -Inf, ymax = Inf,
-           fill = "#f4b183", alpha = 0.35) +
-  geom_line(color = "#1f4e78", linewidth = 0.75) +
-  labs(
-    title = "Historical Nifty 50 Index Trajectory (2020-2026) and sGARCH(1,1) Annualized Volatility",
-    subtitle = "Shaded orange region highlights the 30-day out-of-sample test window",
-    y = "Index Level (INR)",
-    x = NULL
-  ) +
-  theme_minimal(base_size = 11) +
-  theme(
-    plot.title = element_text(face = "bold", color = "#1f4e78"),
-    axis.title.y = element_text(face = "bold")
-  )
-
-p2 <- ggplot(nifty_df[-1, ], aes(x = Date, y = CondVol_Annual)) +
-  geom_line(color = "#c00000", linewidth = 0.65) +
-  labs(
-    y = "Annualized Vol (%)",
-    x = "Date",
-    caption = "Source: Yahoo Finance (^NSEI) & Student-t sGARCH(1,1) Conditional Volatility Estimates"
-  ) +
-  theme_minimal(base_size = 11) +
-  theme(
-    axis.title = element_text(face = "bold")
-  )
-
-fig1_combined <- arrangeGrob(p1, p2, ncol = 1, heights = c(2, 1.15))
-ggsave("Figure1_Nifty50_GARCH_Volatility.png", fig1_combined, width = 10, height = 6, dpi = 300)
-cat("Saved Figure 1: Figure1_Nifty50_GARCH_Volatility.png\n")
-
 # Out-of-sample validation (30 days)
 h <- 30
 n <- nrow(nifty_df)
@@ -152,6 +114,70 @@ comparison_table <- bind_rows(
 print(comparison_table)
 write.csv(comparison_table, "model_validation_metrics.csv", row.names = FALSE)
 
+# next day forecast & full sample sGARCH(1,1) volatility
+full_ts     <- ts(nifty_df$Close, frequency = 5)
+prod_arima  <- auto.arima(full_ts)
+next_fc     <- forecast(prod_arima, h = 1)
+
+prod_garch  <- ugarchfit(spec = garch_spec, data = nifty_df$LogReturn[-1])
+next_vol_fc <- ugarchforecast(prod_garch, n.ahead = 1)
+sigma_next  <- as.numeric(sigma(next_vol_fc)) * tail(nifty_df$Close, 1)
+
+pred_mean <- round(as.numeric(next_fc$mean[1]), 2)
+res_80    <- round(pred_mean + 1.28 * sigma_next, 2)
+sup_80    <- round(pred_mean - 1.28 * sigma_next, 2)
+res_95    <- round(pred_mean + 1.96 * sigma_next, 2)
+sup_95    <- round(pred_mean - 1.96 * sigma_next, 2)
+
+cat("\n==============================================================\n")
+cat("  DAILY INPUTS FOR DHAN TRADINGVIEW PINE SCRIPT INDICATOR     \n")
+cat("==============================================================\n")
+cat(sprintf("Predicted Next Close : %.2f\n", pred_mean))
+cat(sprintf("80%% Upper Resistance : %.2f\n", res_80))
+cat(sprintf("80%% Lower Support    : %.2f\n", sup_80))
+cat(sprintf("95%% Call-Write Ceiling: %.2f\n", res_95))
+cat(sprintf("95%% Put-Write Floor  : %.2f\n", sup_95))
+cat("==============================================================\n")
+
+# plotting
+cond_vol_series <- c(NA, as.numeric(sigma(prod_garch)) * sqrt(252) * 100)
+nifty_df$CondVol_Annual <- cond_vol_series
+
+test_start_date <- test_df$Date[1]
+test_end_date   <- tail(test_df$Date, 1)
+
+p1 <- ggplot(nifty_df, aes(x = Date, y = Close)) +
+  annotate("rect", xmin = test_start_date, xmax = test_end_date, ymin = -Inf, ymax = Inf,
+           fill = "#f4b183", alpha = 0.35) +
+  geom_line(color = "#1f4e78", linewidth = 0.75) +
+  labs(
+    title = "Historical Nifty 50 Index Trajectory (2020-2026) and sGARCH(1,1) Annualized Volatility",
+    subtitle = "Shaded orange region highlights the 30-day out-of-sample test window",
+    y = "Index Level (INR)",
+    x = NULL
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    plot.title = element_text(face = "bold", color = "#1f4e78"),
+    axis.title.y = element_text(face = "bold")
+  )
+
+p2 <- ggplot(nifty_df[-1, ], aes(x = Date, y = CondVol_Annual)) +
+  geom_line(color = "#c00000", linewidth = 0.65) +
+  labs(
+    y = "Annualized Vol (%)",
+    x = "Date",
+    caption = "Source: Yahoo Finance (^NSEI) & Student-t sGARCH(1,1) Conditional Volatility Estimates"
+  ) +
+  theme_minimal(base_size = 11) +
+  theme(
+    axis.title = element_text(face = "bold")
+  )
+
+fig1_combined <- arrangeGrob(p1, p2, ncol = 1, heights = c(2, 1.15))
+ggsave("Figure1_Nifty50_GARCH_Volatility.png", fig1_combined, width = 10, height = 6, dpi = 300)
+cat("Saved Figure 1: Figure1_Nifty50_GARCH_Volatility.png\n")
+
 plot_fc_df <- data.frame(
   Date    = test_df$Date,
   Actual  = test_df$Close,
@@ -189,31 +215,6 @@ p_fig2 <- ggplot(plot_fc_df, aes(x = Date)) +
 
 ggsave("Figure2_OutOfSample_Forecast_Comparison.png", p_fig2, width = 10, height = 5.2, dpi = 300)
 cat("Saved Figure 2: Figure2_OutOfSample_Forecast_Comparison.png\n")
-
-# next day forecast & full sample sGARCH(1,1) volatility
-full_ts     <- ts(nifty_df$Close, frequency = 5)
-prod_arima  <- auto.arima(full_ts)
-next_fc     <- forecast(prod_arima, h = 1)
-
-prod_garch  <- ugarchfit(spec = garch_spec, data = nifty_df$LogReturn[-1])
-next_vol_fc <- ugarchforecast(prod_garch, n.ahead = 1)
-sigma_next  <- as.numeric(sigma(next_vol_fc)) * tail(nifty_df$Close, 1)
-
-pred_mean <- round(as.numeric(next_fc$mean[1]), 2)
-res_80    <- round(pred_mean + 1.28 * sigma_next, 2)
-sup_80    <- round(pred_mean - 1.28 * sigma_next, 2)
-res_95    <- round(pred_mean + 1.96 * sigma_next, 2)
-sup_95    <- round(pred_mean - 1.96 * sigma_next, 2)
-
-cat("\n==============================================================\n")
-cat("  DAILY INPUTS FOR DHAN TRADINGVIEW PINE SCRIPT INDICATOR     \n")
-cat("==============================================================\n")
-cat(sprintf("Predicted Next Close : %.2f\n", pred_mean))
-cat(sprintf("80%% Upper Resistance : %.2f\n", res_80))
-cat(sprintf("80%% Lower Support    : %.2f\n", sup_80))
-cat(sprintf("95%% Call-Write Ceiling: %.2f\n", res_95))
-cat(sprintf("95%% Put-Write Floor  : %.2f\n", sup_95))
-cat("==============================================================\n")
 
 # Exporting daily levels to CSV
 daily_export <- data.frame(
