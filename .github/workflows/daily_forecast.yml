@@ -22,14 +22,33 @@ jobs:
           r-version: '4.4.1'
           use-public-rspm: true
 
-      - name: Install System Dependencies for R Packages
+      - name: Install System Dependencies for R
         run: |
           sudo apt-get update
-          sudo apt-get install -y libcurl4-openssl-dev libssl-dev libxml2-dev libfontconfig1-dev libharfbuzz-dev libfribidi-dev libfreetype6-dev libpng-dev libtiff5-dev libjpeg-dev
+          sudo apt-get install -y build-essential g++ libcurl4-openssl-dev libssl-dev libxml2-dev libfontconfig1-dev libharfbuzz-dev libfribidi-dev libfreetype6-dev libpng-dev libtiff5-dev libjpeg-dev libv8-dev
 
-      - name: Install Required R Packages
+      - name: Cache R Packages
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.R_LIBS_USER }}
+          key: ${{ runner.os }}-r-4.4.1-nifty50-v2
+
+      - name: Install Required R Packages (with Explicit Verification)
         run: |
-          Rscript -e 'install.packages(c("quantmod", "forecast", "prophet", "rugarch", "ggplot2", "gridExtra", "httr", "jsonlite", "dplyr"), repos="https://cloud.r-project.org")'
+          mkdir -p "${{ env.R_LIBS_USER }}"
+          Rscript -e '
+            pkgs <- c("quantmod", "forecast", "rstan", "prophet", "rugarch", "ggplot2", "gridExtra", "httr", "jsonlite", "dplyr")
+            to_install <- pkgs[!(pkgs %in% installed.packages()[,"Package"])]
+            if (length(to_install) > 0) {
+              install.packages(to_install, repos="https://packagemanager.posit.co/cran/__linux__/noble/latest", Ncpus=2)
+            }
+            # Fallback to CRAN source if binary failed for prophet
+            if (!("prophet" %in% installed.packages()[,"Package"])) {
+              install.packages("prophet", repos="https://cloud.r-project.org", Ncpus=2)
+            }
+            missing <- pkgs[!(pkgs %in% installed.packages()[,"Package"])]
+            if (length(missing) > 0) stop(paste("Failed to install:", paste(missing, collapse=", ")))
+          '
 
       - name: Run Nifty 50 Dynamic Forecasting & sGARCH Script
         working-directory: nifty50-dynamic-forecasting
