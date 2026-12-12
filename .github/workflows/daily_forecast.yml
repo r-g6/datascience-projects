@@ -1,0 +1,15 @@
+      - name: Run Nifty 50 Dynamic Forecasting & sGARCH Script
+        working-directory: nifty50-dynamic-forecasting
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          Rscript Nifty50_Dynamic_Forecasting_Dhan.R
+
+      - name: Commit and Push Updated Forecast CSVs and Plots
+        working-directory: nifty50-dynamic-forecasting
+        run: |
+          git config --local user.email "github-actions[bot]@https://github.com"
+          git config --local user.name "github-actions[bot]"
+          git add *.csv *.png
+          git diff --staged --quiet || git commit -m "Automated Daily Nifty 50 Forecast Update ($(date -u +'%Y-%m-%d %H:%M UTC'))"
+          git push

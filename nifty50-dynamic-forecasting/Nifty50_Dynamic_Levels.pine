@@ -1,0 +1,19 @@
+// ==============================================================================
+// APPENDIX: TRADINGVIEW PINE SCRIPT v5 CODE (UPDATED WITH LIVE OUTPUTS)
+// Paste directly into tv.dhan.co -> Pine Editor -> Add to Chart
+// ==============================================================================
+//@version=5
+indicator("R-GARCH Nifty 50 F&O Volatility Bands", overlay=true)
+pred_close = input.float(25970.70, title="R Predicted Next Close")
+res_80     = input.float(26281.46, title="80% Upper Resistance")
+sup_80     = input.float(25659.94, title="80% Lower Support")
+res_95     = input.float(26446.56, title="95% Call-Write Ceiling")
+sup_95     = input.float(25494.84, title="95% Put-Write Floor")
+p_mid = plot(pred_close, title="Predicted Mean", color=color.new(#2962ff, 0), linewidth=2)
+p_r80 = plot(res_80, title="80% Resistance", color=color.new(#ff9800, 0), linewidth=1)
+p_s80 = plot(sup_80, title="80% Support", color=color.new(#4caf50, 0), linewidth=1)
+p_r95 = plot(res_95, title="95% Resistance", color=color.new(#f23645, 0), linewidth=2)
+p_s95 = plot(sup_95, title="95% Support", color=color.new(#00bcd4, 0), linewidth=2)
+fill(p_r80, p_r95, color=color.new(#f23645, 85), title="Call Writing Zone")
+fill(p_s80, p_s95, color=color.new(#089981, 85), title="Put Writing Zone")
+bgcolor(close > pred_close ? color.new(#089981, 95) : color.new(#f23645, 95))
